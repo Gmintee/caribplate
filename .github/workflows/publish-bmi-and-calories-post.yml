@@ -1,0 +1,48 @@
+name: Publish BMI and calories post (one time)
+
+# Publishes "BMI and Calories: How Much Should You Eat for Your BMI?"
+# by merging pull request #2 at 6 AM Trinidad time (10:00 UTC) on Monday 11 January 2027.
+# Netlify then deploys main as usual, and the sitemap workflow is run so the
+# new post is added to sitemap.xml.
+#
+# To cancel: close pull request #2 before then. This workflow only merges it
+# if it is still open, and only on 11 January 2027, so it does nothing on any other day.
+# A second run at 6:30 AM is a backup in case GitHub skips the first one.
+
+on:
+  schedule:
+    - cron: '0 10 11 1 *'
+    - cron: '30 10 11 1 *'
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge pull request #2 if it is still open on 11 January 2027
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: '2'
+        run: |
+          today=$(TZ=America/Port_of_Spain date +%F)
+          if [ "$today" != "2027-01-11" ]; then
+            echo "Today is $today, not 2027-01-11. Nothing to do."
+            exit 0
+          fi
+          state=$(gh pr view "$PR" --repo "$REPO" --json state --jq .state)
+          if [ "$state" != "OPEN" ]; then
+            echo "Pull request #$PR is $state. Nothing to do."
+            exit 0
+          fi
+          gh pr merge "$PR" --repo "$REPO" --merge \
+            --subject "Publish BMI and calories post (#$PR)"
+          echo "Merged pull request #$PR. Netlify will publish it."
+          # A merge made by this workflow does not start other workflows by itself,
+          # so start the sitemap workflow on main directly.
+          gh workflow run update-sitemap.yml --repo "$REPO" --ref main
+          echo "Started the sitemap workflow."
